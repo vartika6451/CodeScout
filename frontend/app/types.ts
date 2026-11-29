@@ -34,3 +34,5 @@ export interface ChatMessage {
   attempt_count?: number;
   isError?: boolean;
 }
+
+export type AppTab = "showcase" | "chat" | "analyzer";
