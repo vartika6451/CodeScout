@@ -9,6 +9,7 @@ import {
   MessageSquareCode,
   Database,
   Check,
+  ShieldAlert,
 } from "lucide-react";
 import { BrandSquircleIcon } from "./Icons";
 import { AppTab, Repository } from "../types";
@@ -27,6 +28,7 @@ const TABS: { id: AppTab; label: string; icon: React.ElementType }[] = [
   { id: "showcase", label: "Overview", icon: LayoutDashboard },
   { id: "chat", label: "Explorer", icon: MessageSquareCode },
   { id: "analyzer", label: "Repositories", icon: Database },
+  { id: "security", label: "Findings", icon: ShieldAlert },
 ];
 
 export default function Header({
