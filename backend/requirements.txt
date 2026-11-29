@@ -1,0 +1,15 @@
+# Runtime dependencies for the CodeScout API.
+# Versions are intentionally unpinned. Once you have a working environment,
+# run `pip freeze > requirements.lock` if you want reproducible installs.
+fastapi
+uvicorn[standard]
+pydantic
+httpx
+python-dotenv
+psycopg[binary]
+google-genai
+langgraph
+langchain-text-splitters
+
+# Tests
+pytest

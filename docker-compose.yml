@@ -1,0 +1,39 @@
+# Local development stack: PostgreSQL with pgvector, plus the API.
+# Run the frontend separately from frontend/ with npm.
+#
+# Setup:
+#   cp backend/.env.example backend/.env    (then fill in GEMINI_API_KEY / GITHUB_TOKEN)
+#   docker compose up --build
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: codescout
+      POSTGRES_PASSWORD: codescout
+      POSTGRES_DB: codescout
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codescout -d codescout"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    environment:
+      # Overrides DATABASE_URL from .env so the API reaches the db container
+      DATABASE_URL: postgresql://codescout:codescout@db:5432/codescout
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

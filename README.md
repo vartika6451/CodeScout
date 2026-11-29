@@ -170,6 +170,19 @@ CREATE INDEX IF NOT EXISTS idx_code_chunks_repo ON code_chunks(repository);
 
 ---
 
+### 0. Quick start with Docker (optional)
+
+Starts PostgreSQL with pgvector (schema included) and the API:
+
+```bash
+cp backend/.env.example backend/.env   # fill in GEMINI_API_KEY and GITHUB_TOKEN
+docker compose up --build
+```
+
+Then run the frontend as in step 2. To run without Docker, follow steps 1 and 2 below.
+
+---
+
 ### 1. Backend Setup
 
 1. Navigate to `backend/`:
@@ -185,7 +198,7 @@ CREATE INDEX IF NOT EXISTS idx_code_chunks_repo ON code_chunks(repository);
 
 3. Install dependencies:
    ```bash
-   pip install fastapi uvicorn psycopg pgvector google-genai python-dotenv langgraph httpx
+   pip install -r requirements.txt
    ```
 
 4. Run the development server:
