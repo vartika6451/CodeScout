@@ -32,14 +32,25 @@ def search_code(
     query: str,
     repository: Optional[str] = None,
     top_k: int = 5,
+    user_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Semantic vector search across repository code chunks using the existing RAG system."""
+    if user_id is None:
+        return {
+            "success": False,
+            "tool": "search_code",
+            "query": query,
+            "error": "Semantic search requires an authenticated user",
+            "results": [],
+            "count": 0,
+        }
     try:
         from app.rag.embeddings import create_embedding
         from app.rag.retriever import search_similar_chunks
 
         query_embedding = create_embedding(query)
         chunks = search_similar_chunks(
+            user_id=user_id,
             repository=repository or "",
             query_embedding=query_embedding,
             limit=top_k,

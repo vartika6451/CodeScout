@@ -6,9 +6,11 @@ import HeroShowcase from "./components/HeroShowcase";
 import RepositoryAnalyzer from "./components/RepositoryAnalyzer";
 import ChatWorkspace from "./components/ChatWorkspace";
 import { AppTab, Repository } from "./types";
+import { API_BASE_URL, UNAUTHORIZED_EVENT, apiFetch } from "./api";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
+interface AuthUser {
+  login: string;
+}
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<AppTab>("showcase");
@@ -16,6 +18,30 @@ export default function Home() {
   const [selectedRepo, setSelectedRepo] = useState<string>("");
   const [isBackendHealthy, setIsBackendHealthy] = useState<boolean | null>(null);
   const [pendingQuery, setPendingQuery] = useState<string>("");
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  const loadUser = useCallback(async () => {
+    try {
+      const res = await apiFetch(`${API_BASE_URL}/auth/me`, { cache: "no-store" });
+      setUser(res.ok ? await res.json() : null);
+    } catch {
+      setUser(null);
+    } finally {
+      setAuthChecked(true);
+    }
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await apiFetch(`${API_BASE_URL}/auth/logout`, { method: "POST" });
+    } catch {
+      // Treat a failed request as signed out locally; the session expires server side.
+    }
+    setUser(null);
+    setRepositories([]);
+    setSelectedRepo("");
+  }, []);
 
   const checkHealth = useCallback(async () => {
     try {
@@ -28,7 +54,7 @@ export default function Home() {
 
   const fetchRepositories = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/repositories`, {
+      const res = await apiFetch(`${API_BASE_URL}/repositories`, {
         cache: "no-store",
       });
       if (res.ok) {
@@ -50,12 +76,19 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    const onUnauthorized = () => setUser(null);
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    loadUser();
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, [loadUser]);
+
+  useEffect(() => {
     checkHealth();
-    fetchRepositories();
+    if (user) fetchRepositories();
 
     const interval = setInterval(checkHealth, 15000);
     return () => clearInterval(interval);
-  }, [checkHealth, fetchRepositories]);
+  }, [checkHealth, fetchRepositories, user]);
 
   const handleAnalysisSuccess = (repoName: string) => {
     setSelectedRepo(repoName);
@@ -80,6 +113,8 @@ export default function Home() {
         onOpenAnalyzer={() => setActiveTab("analyzer")}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        user={user}
+        onSignOut={signOut}
       />
 
       {isBackendHealthy === false && (
@@ -94,6 +129,22 @@ export default function Home() {
         </div>
       )}
 
+      {authChecked && !user && (
+        <main className="flex-1 flex flex-col items-center justify-center gap-4 px-4 text-center">
+          <h1 className="text-lg font-semibold text-slate-100">Sign in to CodeScout</h1>
+          <p className="text-sm text-slate-400">
+            Your indexed repositories and chats are private to your GitHub account.
+          </p>
+          <a
+            href={`${API_BASE_URL}/auth/github/login`}
+            className="px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-sm font-medium text-white transition-colors"
+          >
+            Sign in with GitHub
+          </a>
+        </main>
+      )}
+
+      {user && (
       <main className="flex-1 flex flex-col">
         {activeTab === "showcase" && (
           <HeroShowcase
@@ -128,6 +179,7 @@ export default function Home() {
           />
         )}
       </main>
+      )}
     </div>
   );
 }

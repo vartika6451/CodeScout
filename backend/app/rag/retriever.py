@@ -1,34 +1,18 @@
+from app.auth import tenancy
 from app.services.database import get_connection
 
 
 def search_similar_chunks(
+    user_id: int,
     repository: str,
     query_embedding: list[float],
     limit: int = 5,
 ):
+    query = tenancy.search_similar(user_id, repository, query_embedding, limit)
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
-
-            cursor.execute(
-                """
-                SELECT
-                    file_path,
-                    content,
-                    chunk_index,
-                    1 - (embedding <=> %s::vector) AS similarity
-                FROM code_chunks
-                WHERE repository = %s
-                ORDER BY embedding <=> %s::vector
-                LIMIT %s
-                """,
-                (
-                    str(query_embedding),
-                    repository,
-                    str(query_embedding),
-                    limit,
-                ),
-            )
-
+            cursor.execute(query.sql, query.params)
             rows = cursor.fetchall()
 
     return [

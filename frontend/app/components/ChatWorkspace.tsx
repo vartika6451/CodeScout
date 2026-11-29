@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { ChatMessage, SourceCitation, Repository } from "../types";
 import MarkdownView from "./MarkdownView";
+import { apiFetch } from "../api";
 import CitationViewer from "./CitationViewer";
 
 interface ChatWorkspaceProps {
@@ -93,7 +94,7 @@ export default function ChatWorkspace({
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${apiBaseUrl}/chat`, {
+      const response = await apiFetch(`${apiBaseUrl}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

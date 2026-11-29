@@ -200,7 +200,11 @@ def execute_tool(state: CodeScoutState) -> CodeScoutState:
     evidence_text = ""
 
     if tool_name == "search_code":
-        result = search_code(query=args.get("query", ""), repository=state.get("repository"))
+        result = search_code(
+            query=args.get("query", ""),
+            repository=state.get("repository"),
+            user_id=state.get("user_id"),
+        )
         if result.get("success"):
             new_chunks = result.get("results", [])
             retrieved = state.get("retrieved_chunks", []) + new_chunks

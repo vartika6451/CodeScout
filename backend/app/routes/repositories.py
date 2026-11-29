@@ -1,41 +1,22 @@
-from fastapi import APIRouter, HTTPException
-from app.services.database import get_connection
-from app.rag.vector_store import delete_repository_chunks
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from app.auth.deps import client_ip, get_current_user, require_repository
+from app.auth.service import runtime
+from app.rag.vector_store import (
+    delete_repository_chunks,
+    list_user_repositories,
+)
 
 router = APIRouter()
 
 
 @router.get("/repositories")
-async def list_repositories():
+async def list_repositories(user=Depends(get_current_user)):
     """
-    List all repositories indexed in the vector store along with chunk and file counts.
+    List the current user's indexed repositories with chunk and file counts.
     """
     try:
-        with get_connection() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT 
-                        repository, 
-                        COUNT(*) AS total_chunks,
-                        COUNT(DISTINCT file_path) AS total_files
-                    FROM code_chunks
-                    GROUP BY repository
-                    ORDER BY repository ASC;
-                    """
-                )
-                rows = cursor.fetchall()
-
-        repositories = [
-            {
-                "repository": row[0],
-                "total_chunks": row[1],
-                "total_files": row[2],
-            }
-            for row in rows
-        ]
-
-        return {"repositories": repositories}
+        return {"repositories": list_user_repositories(user["id"])}
 
     except Exception as e:
         raise HTTPException(
@@ -45,13 +26,25 @@ async def list_repositories():
 
 
 @router.delete("/repositories/{owner}/{repo}")
-async def delete_repository(owner: str, repo: str):
+async def delete_repository(
+    owner: str,
+    repo: str,
+    request: Request,
+    user=Depends(get_current_user),
+):
     """
-    Delete all indexed chunks for a given repository.
+    Delete the current user's indexed chunks for a given repository.
     """
     repository_name = f"{owner}/{repo}"
+    require_repository(user, repository_name, request)
     try:
-        delete_repository_chunks(repository_name)
+        delete_repository_chunks(user["id"], repository_name)
+        runtime.store.record_audit(
+            "delete",
+            user_id=user["id"],
+            repository=repository_name,
+            ip=client_ip(request),
+        )
         return {
             "message": f"Successfully deleted vectors for repository '{repository_name}'",
             "repository": repository_name,
