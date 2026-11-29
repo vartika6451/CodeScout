@@ -5,6 +5,7 @@ import Header from "./components/Header";
 import HeroShowcase from "./components/HeroShowcase";
 import RepositoryAnalyzer from "./components/RepositoryAnalyzer";
 import ChatWorkspace from "./components/ChatWorkspace";
+import SecurityFindings from "./components/SecurityFindings";
 import { AppTab, Repository } from "./types";
 
 const API_BASE_URL =
@@ -126,6 +127,10 @@ export default function Home() {
             }}
             onRefreshRepositories={fetchRepositories}
           />
+        )}
+
+        {activeTab === "security" && (
+          <SecurityFindings apiBaseUrl={API_BASE_URL} selectedRepo={selectedRepo} />
         )}
       </main>
     </div>
