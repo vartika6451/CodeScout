@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
+import tempfile
 from typing import Optional
 
 from .models import Finding, ScanResult
@@ -14,7 +16,7 @@ ALLOWED_ARGV = {
     "bandit": ["bandit", "-r", "{target}", "-f", "json", "-q"],
     "semgrep": ["semgrep", "--config", "auto", "--json", "--quiet", "{target}"],
     "gitleaks": ["gitleaks", "detect", "--no-git", "--source", "{target}",
-                 "--report-format", "json", "--report-path", "/dev/stdout", "--exit-code", "0"],
+                 "--report-format", "json", "--report-path", "{report}", "--redact", "--exit-code", "0"],
     "trivy": ["trivy", "fs", "--format", "json", "--quiet", "{target}"],
     "pip-audit": ["pip-audit", "-f", "json", "-r", "{target}"],
 }
@@ -35,8 +37,13 @@ class ScannerAdapter:
     name = ""
     timeout = 120
 
-    def argv(self, target: str) -> list:
-        return [a.replace("{target}", target) for a in ALLOWED_ARGV[self.name]]
+    def argv(self, target: str, report: str = "") -> list:
+        return [a.replace("{target}", target).replace("{report}", report)
+                for a in ALLOWED_ARGV[self.name]]
+
+    def run_dir(self, root: str) -> ScanResult:
+        """Scan a checkout directory. Adapters override this when they need other targets."""
+        return self.run(root)
 
     def parse(self, data) -> list:
         raise NotImplementedError
@@ -104,6 +111,26 @@ class SemgrepAdapter(ScannerAdapter):
 class GitleaksAdapter(ScannerAdapter):
     name = "gitleaks"
 
+    def run(self, target: str) -> ScanResult:
+        if shutil.which(self.name) is None:
+            return ScanResult(self.name, "unavailable", [], f"{self.name} binary not found")
+        # Report goes to a temp file outside the checkout; secrets are redacted by --redact.
+        with tempfile.TemporaryDirectory(prefix="gitleaks-") as tmp:
+            report = os.path.join(tmp, "report.json")
+            try:
+                subprocess.run(self.argv(target, report), capture_output=True, text=True,
+                               timeout=self.timeout, shell=False)
+            except subprocess.TimeoutExpired:
+                return ScanResult(self.name, "error", [], f"timed out after {self.timeout}s")
+            except OSError as exc:
+                return ScanResult(self.name, "unavailable", [], str(exc))
+            try:
+                with open(report, encoding="utf-8") as fh:
+                    text = fh.read()
+            except OSError as exc:
+                return ScanResult(self.name, "error", [], f"no report produced: {exc}")
+        return self.parse_output(text)
+
     def parse(self, data):
         out = []
         for r in data or []:
@@ -135,8 +162,36 @@ class TrivyAdapter(ScannerAdapter):
         return out
 
 
+def find_requirements(root: str) -> list:
+    found = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules", "__pycache__", ".venv", "venv")]
+        for fn in filenames:
+            if fn.startswith("requirements") and fn.endswith(".txt"):
+                path = os.path.join(dirpath, fn)
+                if not os.path.islink(path):
+                    found.append(path)
+    return sorted(found)
+
+
 class PipAuditAdapter(ScannerAdapter):
     name = "pip-audit"
+
+    def run_dir(self, root: str) -> ScanResult:
+        """pip-audit needs a requirements file, so run it once per requirements*.txt."""
+        files = find_requirements(root)
+        if not files:
+            return ScanResult(self.name, "unavailable", [],
+                              "not applicable: no requirements*.txt found in checkout")
+        findings, details = [], []
+        for path in files:
+            res = self.run(path)
+            if res.status != "ok":
+                return ScanResult(self.name, res.status, [], f"{os.path.relpath(path, root)}: {res.detail}")
+            for f in res.findings:
+                f.file = os.path.relpath(path, root)
+            findings.extend(res.findings)
+        return ScanResult(self.name, "ok", findings, f"audited {len(files)} requirements file(s)")
 
     def parse(self, data):
         out = []
@@ -146,7 +201,7 @@ class PipAuditAdapter(ScannerAdapter):
                 out.append(Finding(
                     id=_fid("pip-audit", v["id"], d["name"]),
                     category=v["id"], severity="high",
-                    file="requirements", line_start=0, line_end=0,
+                    file="requirements.txt", line_start=0, line_end=0,
                     evidence=f"{d['name']} {d.get('version')} fixed in {','.join(v.get('fix_versions', [])) or 'n/a'}",
                     confidence="high", source="pip-audit", title=v.get("description", "")))
         return out
