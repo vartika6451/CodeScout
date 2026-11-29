@@ -28,6 +28,16 @@ def _truthy(value: Optional[str]) -> bool:
     return (value or "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def _int_env(env: Mapping[str, str], name: str, default: int) -> int:
+    try:
+        value = int(env.get(name) or default)
+    except ValueError as exc:
+        raise AuthConfigError(f"{name} must be an integer") from exc
+    if value <= 0:
+        raise AuthConfigError(f"{name} must be positive")
+    return value
+
+
 @dataclass(frozen=True)
 class AuthConfig:
     app_env: str
@@ -40,6 +50,8 @@ class AuthConfig:
     cookie_secure: bool = True
     allowed_origins: Tuple[str, ...] = DEFAULT_ORIGINS
     token_encryption_key: str = ""
+    workspace_root: str = ""
+    login_rate_limit: int = 20
 
     def __repr__(self) -> str:  # never print secrets
         return (
@@ -94,4 +106,6 @@ def load_config(env: Optional[Mapping[str, str]] = None) -> AuthConfig:
         cookie_secure=cookie_secure,
         allowed_origins=origins,
         token_encryption_key=env.get("TOKEN_ENCRYPTION_KEY", ""),
+        workspace_root=env.get("REPO_WORKSPACE_ROOT", ""),
+        login_rate_limit=_int_env(env, "LOGIN_RATE_LIMIT_PER_MINUTE", 20),
     )

@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from app.rag.vector_store import (
@@ -23,6 +25,11 @@ from app.auth.service import runtime
 
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+class AnalyzeInputError(Exception):
+    """Validation problem safe to show to the client."""
 
 
 class AnalyzeRequest(BaseModel):
@@ -43,6 +50,7 @@ async def analyze_repository(
         try:
             github_token = runtime.cipher.decrypt(encrypted)
         except CipherError:
+            logger.warning("Could not decrypt stored GitHub token for user %s", user_id)
             github_token = None  # fall back to public access
 
     try:
@@ -53,7 +61,7 @@ async def analyze_repository(
         parts = request.repo_url.rstrip("/").split("/")
 
         if len(parts) < 2:
-            raise ValueError("Invalid GitHub repository URL")
+            raise AnalyzeInputError("Invalid GitHub repository URL")
 
         owner = parts[-2]
         repo = parts[-1]
@@ -122,7 +130,7 @@ async def analyze_repository(
         # -----------------------------------
 
         if not source_chunks:
-            raise ValueError(
+            raise AnalyzeInputError(
                 "No analyzable source code found"
             )
 
@@ -175,9 +183,13 @@ async def analyze_repository(
         }
 
 
-    except Exception as e:
+    except AnalyzeInputError as e:
+        # Our own validation messages (bad URL, nothing to analyze)
+        raise HTTPException(status_code=400, detail=str(e))
 
+    except Exception:
+        logger.exception("Repository analysis failed")
         raise HTTPException(
-            status_code=400,
-            detail=str(e),
+            status_code=502,
+            detail="Repository analysis failed. Check the repository URL and try again.",
         )

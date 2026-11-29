@@ -12,6 +12,12 @@ from app.auth.oauth import StateRecord
 from app.auth.redaction import mask_secrets
 
 
+PURGE_OAUTH_STATES_SQL = "DELETE FROM oauth_states WHERE expires_at <= %s"
+PURGE_SESSIONS_SQL = (
+    "DELETE FROM sessions WHERE expires_at <= %s OR revoked_at IS NOT NULL"
+)
+
+
 class AuthStore:
     def __init__(self, connection_factory: Callable[[], Any]):
         self._connect = connection_factory
@@ -107,6 +113,11 @@ class AuthStore:
             fetch="one",
         )
         return StateRecord(code_verifier=row[0], expires_at=row[1]) if row else None
+
+    def purge_expired(self, now: datetime) -> None:
+        """Delete expired OAuth states and expired or revoked sessions."""
+        self._run(PURGE_OAUTH_STATES_SQL, (now,))
+        self._run(PURGE_SESSIONS_SQL, (now,))
 
     # audit -----------------------------------------------------------------
     def record_audit(
