@@ -1,9 +1,10 @@
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from app.agents.investigation import bug_investigation_graph
+from app.auth.deps import get_current_user, require_repository
 
 router = APIRouter()
 
@@ -15,12 +16,18 @@ class InvestigateRequest(BaseModel):
 
 
 @router.post("/investigate")
-async def investigate_bug(request: InvestigateRequest):
+async def investigate_bug(
+    request: InvestigateRequest,
+    http_request: Request,
+    user=Depends(get_current_user),
+):
     """Investigates a reported bug systematically using CodeGraph and RAG evidence."""
+    require_repository(user, request.repository, http_request)
     try:
         initial_state = {
             "bug_report": request.bug_report,
             "repository": request.repository,
+            "user_id": user["id"],
             "repo_path": request.repo_path,
         }
 
