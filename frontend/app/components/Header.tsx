@@ -21,6 +21,8 @@ interface HeaderProps {
   onOpenAnalyzer: () => void;
   activeTab: AppTab;
   onTabChange: (tab: AppTab) => void;
+  user: { login: string } | null;
+  onSignOut: () => void;
 }
 
 const TABS: { id: AppTab; label: string; icon: React.ElementType }[] = [
@@ -37,6 +39,8 @@ export default function Header({
   onOpenAnalyzer,
   activeTab,
   onTabChange,
+  user,
+  onSignOut,
 }: HeaderProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -204,6 +208,18 @@ export default function Header({
               </>
             )}
           </div>
+
+          {user && (
+            <div className="flex items-center gap-2 text-xs">
+              <span className="hidden sm:inline font-mono text-slate-300">{user.login}</span>
+              <button
+                onClick={onSignOut}
+                className="px-2.5 py-1.5 rounded-lg bg-[#0f1218] border border-[#1c212b] hover:border-[#2a313d] text-slate-300 transition-colors cursor-pointer"
+              >
+                Sign out
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>

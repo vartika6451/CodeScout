@@ -215,6 +215,11 @@ CREATE INDEX IF NOT EXISTS idx_code_chunks_repo ON code_chunks(repository);
    ```
    Open [http://localhost:3000](http://localhost:3000) in your browser.
 
+   Sign in with GitHub from the UI. Session cookies are same-site only if the
+   frontend and API share a host, so use `localhost` for both
+   (`http://localhost:3000` and `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`)
+   and do not mix `localhost` with `127.0.0.1`.
+
 ---
 
 ## 🔌 API Reference
