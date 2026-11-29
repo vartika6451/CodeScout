@@ -38,6 +38,7 @@ export default function ChatWorkspace({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingStep, setLoadingStep] = useState(0);
   const [selectedCitation, setSelectedCitation] = useState<SourceCitation | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -63,14 +64,22 @@ export default function ChatWorkspace({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
 
+  // Advance the progress indicator while waiting; the backend returns one response,
+  // so this is an estimate of where the pipeline is, not live telemetry.
+  useEffect(() => {
+    if (!isLoading) {
+      setLoadingStep(0);
+      return;
+    }
+    const t = setInterval(() => setLoadingStep((s) => Math.min(s + 1, 2)), 3500);
+    return () => clearInterval(t);
+  }, [isLoading]);
+
   const handleSend = async (queryText?: string) => {
     const textToSend = queryText || input;
     if (!textToSend.trim() || isLoading) return;
 
-    if (!selectedRepo) {
-      alert("Please select or index a repository first!");
-      return;
-    }
+    if (!selectedRepo) return;
 
     const userMessage: ChatMessage = {
       id: Date.now().toString(),
@@ -141,7 +150,7 @@ export default function ChatWorkspace({
   };
 
   return (
-    <div className="flex flex-col flex-1 h-[calc(100vh-4rem)] max-w-6xl w-full mx-auto px-2 sm:px-6 py-4">
+    <div className="flex flex-col h-[calc(100vh-3.5rem)] max-w-5xl w-full mx-auto px-3 sm:px-6 py-4">
       {/* Active Repo Subheader */}
       <div className="glass-panel rounded-xl px-4 py-3 mb-3 flex items-center justify-between gap-3 shadow-md">
         <div className="flex items-center gap-2.5 truncate">
@@ -319,21 +328,34 @@ export default function ChatWorkspace({
             <div className="glass-panel rounded-2xl rounded-tl-sm p-4 border-slate-700/70 space-y-2">
               <div className="flex items-center gap-2 text-xs font-medium text-cyan-400">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Agent executing multi-step RAG workflow...</span>
+                <span>Agent working</span>
               </div>
-              <div className="text-xs text-slate-400 space-y-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                  <span>Retrieving top vector embeddings from pgvector</span>
-                </div>
-                <div className="flex items-center gap-1.5 opacity-70">
-                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
-                  <span>Evaluating relevance with Gemini 3.5 Flash</span>
-                </div>
-                <div className="flex items-center gap-1.5 opacity-50">
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
-                  <span>Synthesizing concise architectural response</span>
-                </div>
+              <div className="text-xs font-mono space-y-1">
+                {["retrieve  searching pgvector", "evaluate  checking relevance", "generate  composing answer"].map(
+                  (label, i) => (
+                    <div
+                      key={label}
+                      className={`flex items-center gap-2 ${
+                        i < loadingStep
+                          ? "text-emerald-400"
+                          : i === loadingStep
+                          ? "text-cyan-300"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          i < loadingStep
+                            ? "bg-emerald-400"
+                            : i === loadingStep
+                            ? "bg-cyan-400 animate-pulse"
+                            : "bg-slate-700"
+                        }`}
+                      />
+                      <span>{label}</span>
+                    </div>
+                  )
+                )}
               </div>
             </div>
           </div>

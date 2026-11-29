@@ -16,7 +16,7 @@ CodeScout allows developers to paste any public GitHub repository, automatically
   - **Refine Node**: If retrieval quality is low, the agent autonomously rewrites and sharpens the technical search query and re-executes retrieval (up to 3 attempts).
   - **Generate Node**: Synthesizes a structured, file-referenced architectural response based on retrieved context.
 - **💻 Interactive Source Citations**: Every answer includes clickable source badges showing exact file paths, similarity scores, line-numbered code snippets, and direct links to GitHub.
-- **🎨 Modern Dark-Mode UI**: Built with Next.js 16 (App Router), React 19, and Tailwind CSS v4, featuring glassmorphism panels, glowing accents, live API health monitoring, and a repository switcher.
+- **🎨 Developer-Tool UI**: Built with Next.js 16 (App Router), React 19, and Tailwind CSS v4. A dark, IDE-style workspace with an Overview, Explorer and Repositories view, a repository switcher, a live API status indicator and a terminal-style agent trace.
 
 ---
 
@@ -107,7 +107,8 @@ CodeScout/
     │   ├── globals.css            # Custom design tokens, glassmorphism & glows
     │   ├── types.ts               # Shared TypeScript schemas
     │   └── components/
-    │       ├── Header.tsx         # Brand logo, repo switcher & live API health
+    │       ├── Header.tsx         # Brand, Overview/Explorer/Repositories nav, repo switcher & API health
+    │       ├── HeroShowcase.tsx   # Overview: sample agent trace, pipeline summary & indexed repos
     │       ├── RepositoryAnalyzer.tsx # GitHub URL ingestion & vector store manager
     │       ├── ChatWorkspace.tsx  # Q&A conversation thread & telemetry badges
     │       ├── CitationViewer.tsx # Modal for line-numbered code snippet inspection
