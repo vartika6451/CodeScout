@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from app.intelligence.sensitive import is_sensitive_path
+
 
 ALLOWED_EXTENSIONS = {
     ".js",
@@ -34,6 +36,9 @@ def should_analyze_file(path: str) -> bool:
         return False
 
     if file_path.name.endswith(".lock"):
+        return False
+
+    if is_sensitive_path(path):
         return False
 
     return file_path.suffix.lower() in ALLOWED_EXTENSIONS
