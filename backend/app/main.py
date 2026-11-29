@@ -6,6 +6,7 @@ from app.routes import analyze
 from app.routes import chat
 from app.routes import repositories
 from app.routes import investigate
+from app.security import get_allowed_origins
 
 
 app = FastAPI(
@@ -14,19 +15,13 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Enable CORS for frontend requests
+# Enable CORS for the frontend. Origins come from CORS_ALLOWED_ORIGINS (see .env.example).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:3001",
-        "http://127.0.0.1:3001",
-        "*",
-    ],
+    allow_origins=get_allowed_origins(),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 app.include_router(health.router)
