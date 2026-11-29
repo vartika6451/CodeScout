@@ -1,4 +1,4 @@
-# Phase status: security intelligence
+# Security scanning
 
 ## Checkout scanning (feature/security-checkout-scan)
 
@@ -23,6 +23,14 @@ Scanner handling: each scanner reports `ok`, `unavailable` (binary missing, or n
 (timeout, unparseable output). None of these are counted as clean. pip-audit runs once per `requirements*.txt`
 and is `unavailable` ("not applicable") when none exist. gitleaks runs with `--redact` and writes its report to a
 temp file outside the checkout. Secret values do not appear in findings.
+
+pip-audit never installs or builds anything from the scanned repository. It runs with
+`pip-audit -f json --no-deps --disable-pip --progress-spinner off -r <file>`, so it only reads the declared
+requirements. Requirement lines that would need pip to install or fetch (editable `-e`, local paths, URLs,
+`name @ url`, VCS, `-r`/`-c` includes) are not audited and make the result `error`. If pip-audit exits without
+JSON (for example unpinned requirements under `--no-deps`), the result is `error` with its stderr, never `ok`.
+These flags follow pip-audit's documented semantics (`--disable-pip` requires `--no-deps`); real pip-audit was
+not available to confirm the behavior.
 
 ### Verified
 - Unit tests with real local git repos (clone via `file://` test seam, cleanup, limits, symlinks, traversal).

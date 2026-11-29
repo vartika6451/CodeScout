@@ -274,6 +274,47 @@ def test_FAKE_pip_audit_runs_per_requirements_file(tmp_path, monkeypatch):
     assert log.read_text().split() == [str(co / "requirements.txt"), str(co / "svc" / "requirements-dev.txt")]
 
 
+def test_pip_audit_argv_never_installs():
+    argv = PipAuditAdapter().argv("/x/requirements.txt")
+    assert argv == ["pip-audit", "-f", "json", "--no-deps", "--disable-pip",
+                    "--progress-spinner", "off", "-r", "/x/requirements.txt"]
+
+
+def test_FAKE_pip_audit_called_with_no_install_flags(tmp_path, monkeypatch):
+    co = tmp_path / "co"
+    co.mkdir()
+    (co / "requirements.txt").write_text("a==1\n")
+    log = tmp_path / "argv.json"
+    body = "import sys, json\njson.dump(sys.argv[1:], open(%r, 'w'))\nprint(json.dumps({'dependencies': []}))\n" % str(log)
+    monkeypatch.setenv("PATH", _fake_bin(tmp_path, "pip-audit", body) + os.pathsep + os.environ["PATH"])
+    assert PipAuditAdapter().run_dir(str(co)).status == "ok"
+    argv = json.loads(log.read_text())
+    assert "--no-deps" in argv and "--disable-pip" in argv
+
+
+def test_FAKE_pip_audit_failure_is_error_not_ok(tmp_path, monkeypatch):
+    co = tmp_path / "co"
+    co.mkdir()
+    (co / "requirements.txt").write_text("a\n")
+    body = "import sys\nsys.stderr.write('requirement a is not pinned')\nsys.exit(1)\n"
+    monkeypatch.setenv("PATH", _fake_bin(tmp_path, "pip-audit", body) + os.pathsep + os.environ["PATH"])
+    res = PipAuditAdapter().run_dir(str(co))
+    assert res.status == "error" and "not pinned" in res.detail and res.findings == []
+
+
+def test_FAKE_pip_audit_skips_install_style_requirements(tmp_path, monkeypatch):
+    co = tmp_path / "co"
+    co.mkdir()
+    called = tmp_path / "called"
+    for line in ["-e .", "./pkg", "pkg @ https://evil/x.zip", "git+https://evil/x.git#egg=x", "-r other.txt"]:
+        (co / "requirements.txt").write_text("a==1\n" + line + "\n")
+        body = "open(%r, 'w').write('x')\nprint('{\"dependencies\": []}')\n" % str(called)
+        monkeypatch.setenv("PATH", _fake_bin(tmp_path, "pip-audit", body) + os.pathsep + os.environ["PATH"])
+        res = PipAuditAdapter().run_dir(str(co))
+        assert res.status == "error" and "not audited" in res.detail, line
+    assert not called.exists()
+
+
 def test_pip_audit_not_applicable_without_requirements(tmp_path, monkeypatch):
     res = PipAuditAdapter().run_dir(str(tmp_path))
     assert res.status == "unavailable" and "not applicable" in res.detail

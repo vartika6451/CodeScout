@@ -18,7 +18,10 @@ ALLOWED_ARGV = {
     "gitleaks": ["gitleaks", "detect", "--no-git", "--source", "{target}",
                  "--report-format", "json", "--report-path", "{report}", "--redact", "--exit-code", "0"],
     "trivy": ["trivy", "fs", "--format", "json", "--quiet", "{target}"],
-    "pip-audit": ["pip-audit", "-f", "json", "-r", "{target}"],
+    # --no-deps + --disable-pip: parse the requirements file only. Without them pip-audit builds a
+    # virtualenv and pip-installs the requirements, which would run code from the scanned repo.
+    "pip-audit": ["pip-audit", "-f", "json", "--no-deps", "--disable-pip",
+                  "--progress-spinner", "off", "-r", "{target}"],
 }
 
 _SEV = {"HIGH": "high", "MEDIUM": "medium", "LOW": "low", "CRITICAL": "critical",
@@ -174,6 +177,25 @@ def find_requirements(root: str) -> list:
     return sorted(found)
 
 
+def unsafe_requirement_lines(path: str) -> list:
+    """Requirement lines that pip would have to install or fetch to resolve (never audited)."""
+    bad = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for raw in fh:
+                line = raw.split(" #", 1)[0].strip()
+                if not line or line.startswith("#"):
+                    continue
+                low = line.lower()
+                if (low.startswith(("-e", "--editable", "-r", "--requirement", "-c", "--constraint", "."))
+                        or "://" in low or " @ " in low or low.startswith(("/", "~"))
+                        or "git+" in low):
+                    bad.append(line[:120])
+    except OSError as exc:
+        bad.append(f"unreadable: {exc}")
+    return bad
+
+
 class PipAuditAdapter(ScannerAdapter):
     name = "pip-audit"
 
@@ -185,6 +207,11 @@ class PipAuditAdapter(ScannerAdapter):
                               "not applicable: no requirements*.txt found in checkout")
         findings, details = [], []
         for path in files:
+            bad = unsafe_requirement_lines(path)
+            if bad:
+                return ScanResult(self.name, "error", [],
+                                  f"{os.path.relpath(path, root)}: not audited, unsupported without installing "
+                                  f"(editable, local path, URL or include): {bad[0]}")
             res = self.run(path)
             if res.status != "ok":
                 return ScanResult(self.name, res.status, [], f"{os.path.relpath(path, root)}: {res.detail}")
@@ -192,6 +219,22 @@ class PipAuditAdapter(ScannerAdapter):
                 f.file = os.path.relpath(path, root)
             findings.extend(res.findings)
         return ScanResult(self.name, "ok", findings, f"audited {len(files)} requirements file(s)")
+
+    def run(self, target: str) -> ScanResult:
+        if shutil.which(self.name) is None:
+            return ScanResult(self.name, "unavailable", [], f"{self.name} binary not found")
+        try:
+            proc = subprocess.run(self.argv(target), capture_output=True, text=True,
+                                  timeout=self.timeout, shell=False)
+        except subprocess.TimeoutExpired:
+            return ScanResult(self.name, "error", [], f"timed out after {self.timeout}s")
+        except OSError as exc:
+            return ScanResult(self.name, "unavailable", [], str(exc))
+        if not proc.stdout.strip():
+            # e.g. unpinned requirements under --no-deps: pip-audit exits non-zero with no JSON.
+            return ScanResult(self.name, "error", [],
+                              f"pip-audit exit {proc.returncode} without output: {proc.stderr.strip()[:300]}")
+        return self.parse_output(proc.stdout)
 
     def parse(self, data):
         out = []
