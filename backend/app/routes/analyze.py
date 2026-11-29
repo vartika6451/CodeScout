@@ -12,6 +12,7 @@ from app.services.github_service import (
 )
 
 from app.services.file_filter import should_analyze_file
+from app.security import parse_github_repo_url
 
 from app.rag.chunker import chunk_code
 from app.rag.embeddings import create_embeddings
@@ -33,13 +34,7 @@ async def analyze_repository(request: AnalyzeRequest):
         # 1. Extract owner and repository name
         # -----------------------------------
 
-        parts = request.repo_url.rstrip("/").split("/")
-
-        if len(parts) < 2:
-            raise ValueError("Invalid GitHub repository URL")
-
-        owner = parts[-2]
-        repo = parts[-1]
+        owner, repo = parse_github_repo_url(request.repo_url)
 
         repository_name = f"{owner}/{repo}"
 
