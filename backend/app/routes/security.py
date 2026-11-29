@@ -1,8 +1,10 @@
 import re
 
 from fastapi import APIRouter, HTTPException
+from fastapi.concurrency import run_in_threadpool
 
-from app.securityintel.service import reassemble_chunks, scan_files
+from app.securityintel.checkout import CheckoutError, open_checkout
+from app.securityintel.service import reassemble_chunks, scan_checkout, scan_files
 
 router = APIRouter()
 
@@ -27,12 +29,32 @@ def load_indexed_files(repository: str) -> dict:
     return {p: reassemble_chunks(c) for p, c in grouped.items()}
 
 
+def _scan_checkout_blocking(owner: str, repo: str) -> dict:
+    with open_checkout(owner, repo) as path:
+        return scan_checkout(path)
+
+
 @router.get("/security/{owner}/{repo}")
-async def security_report(owner: str, repo: str):
-    """Static security findings for an indexed repository. Does not execute repository code."""
+async def security_report(owner: str, repo: str, source: str = "indexed"):
+    """Static security findings. Does not execute repository code.
+
+    source=indexed (default) scans stored chunks; source=checkout scans a real checkout so
+    external scanners can run (local path under SECURITY_SCAN_ROOT_DIR, or an opt-in clone).
+    """
     repository = f"{owner}/{repo}"
     if not REPO_RE.match(repository):
         raise HTTPException(status_code=400, detail="Invalid repository name")
+    if source not in ("indexed", "checkout"):
+        raise HTTPException(status_code=400, detail="source must be 'indexed' or 'checkout'")
+    if source == "checkout":
+        try:
+            report = await run_in_threadpool(_scan_checkout_blocking, owner, repo)
+        except CheckoutError as e:
+            raise HTTPException(status_code=e.status, detail=e.message)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Checkout scan failed: {e}")
+        report["repository"] = repository
+        return report
     try:
         files = load_indexed_files(repository)
     except Exception as e:
