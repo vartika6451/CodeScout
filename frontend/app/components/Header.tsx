@@ -7,6 +7,7 @@ import {
   Layers,
   LayoutDashboard,
   MessageSquareCode,
+  Bug,
   Database,
   Check,
 } from "lucide-react";
@@ -26,6 +27,7 @@ interface HeaderProps {
 const TABS: { id: AppTab; label: string; icon: React.ElementType }[] = [
   { id: "showcase", label: "Overview", icon: LayoutDashboard },
   { id: "chat", label: "Explorer", icon: MessageSquareCode },
+  { id: "investigate", label: "Investigate", icon: Bug },
   { id: "analyzer", label: "Repositories", icon: Database },
 ];
 
