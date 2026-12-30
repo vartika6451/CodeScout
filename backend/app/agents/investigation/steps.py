@@ -259,7 +259,9 @@ def gather_evidence(state: BugInvestigationState) -> BugInvestigationState:
 
     # Evidence item 2: Search for relevant error handlers or logic via search_code
     query = f"{error_type} {raw_report}".strip()
-    search_res = search_code(query=query, repository=state.get("repository"))
+    search_res = search_code(
+        query=query, repository=state.get("repository"), user_id=state.get("user_id")
+    )
     if search_res.get("success") and search_res.get("results"):
         for chunk in search_res["results"][:3]:
             fp = chunk.get("file_path", "")

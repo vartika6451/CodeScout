@@ -79,6 +79,7 @@ class BugInvestigationState(TypedDict, total=False):
 
     bug_report: str
     repository: str
+    user_id: int
     repo_path: Optional[str]
 
     normalized_problem: Dict[str, Any]

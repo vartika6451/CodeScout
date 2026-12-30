@@ -23,6 +23,7 @@ def retrieve_node(state: CodeScoutState) -> CodeScoutState:
 
     # Search pgvector for relevant code
     results = search_similar_chunks(
+        user_id=state["user_id"],
         repository=repository,
         query_embedding=query_embedding,
         limit=5,
