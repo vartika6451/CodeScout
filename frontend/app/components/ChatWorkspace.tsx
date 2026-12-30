@@ -21,12 +21,14 @@ import {
 } from "lucide-react";
 import { ChatMessage, SourceCitation, Repository } from "../types";
 import MarkdownView from "./MarkdownView";
+import { apiFetch } from "../api";
 import CitationViewer from "./CitationViewer";
 import { chatToMarkdown, loadChat, saveChat } from "../lib/chatStorage";
 
 interface ChatWorkspaceProps {
   apiBaseUrl: string;
   selectedRepo: string;
+  userLogin: string;
   repositories: Repository[];
   onOpenAnalyzer: () => void;
   initialQuery?: string;
@@ -35,6 +37,7 @@ interface ChatWorkspaceProps {
 export default function ChatWorkspace({
   apiBaseUrl,
   selectedRepo,
+  userLogin,
   repositories,
   onOpenAnalyzer,
   initialQuery,
@@ -61,22 +64,24 @@ export default function ChatWorkspace({
   ];
 
   const currentRepoObj = repositories.find((r) => r.repository === selectedRepo);
+  // Saved history is per signed-in user: a browser can be shared.
+  const chatKey = selectedRepo ? `${userLogin}/${selectedRepo}` : "";
 
   // Load the saved conversation whenever the repository changes
   useEffect(() => {
     selectedRepoRef.current = selectedRepo;
-    setMessages(loadChat(selectedRepo));
+    setMessages(loadChat(chatKey));
     setLoadedRepo(selectedRepo);
     setIsLoading(false);
     setInput("");
-  }, [selectedRepo]);
+  }, [selectedRepo, chatKey]);
 
   // Persist the conversation (only once it belongs to the selected repo)
   useEffect(() => {
     if (loadedRepo && loadedRepo === selectedRepo) {
-      saveChat(selectedRepo, messages);
+      saveChat(chatKey, messages);
     }
-  }, [messages, loadedRepo, selectedRepo]);
+  }, [messages, loadedRepo, selectedRepo, chatKey]);
 
   useEffect(() => {
     if (initialQuery && !hasTriggeredInitial.current && selectedRepo) {
@@ -119,7 +124,7 @@ export default function ChatWorkspace({
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${apiBaseUrl}/chat`, {
+      const response = await apiFetch(`${apiBaseUrl}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -16,6 +16,7 @@ import {
   Lightbulb,
 } from "lucide-react";
 import DiffViewer from "./DiffViewer";
+import { apiFetch } from "../api";
 import {
   InvestigationHypothesis,
   InvestigationReport,
@@ -327,7 +328,7 @@ export default function InvestigationView({
     setReport(null);
 
     try {
-      const res = await fetch(`${apiBaseUrl}/investigate`, {
+      const res = await apiFetch(`${apiBaseUrl}/investigate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
@@ -431,7 +432,7 @@ export default function InvestigationView({
               />
               <p className="text-[11px] text-slate-500 leading-relaxed">
                 The agent reads and tests code on the machine running the API. Leave blank to use its default
-                project. A custom path must be inside the server&apos;s <code className="font-mono">INVESTIGATION_ROOT_DIR</code>.
+                project. A custom path is relative to your folder under the server&apos;s <code className="font-mono">REPO_WORKSPACE_ROOT</code>.
               </p>
             </div>
           )}

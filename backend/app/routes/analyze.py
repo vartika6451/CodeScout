@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from app.rag.vector_store import (
     delete_repository_chunks,
@@ -18,8 +20,17 @@ from app.rag.chunker import chunk_code
 from app.rag.embeddings import create_embeddings
 from app.rag.vector_store import store_chunks
 
+from app.auth.crypto import CipherError
+from app.auth.deps import client_ip, get_current_user
+from app.auth.service import runtime
+
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+class AnalyzeInputError(Exception):
+    """Validation problem safe to show to the client."""
 
 
 class AnalyzeRequest(BaseModel):
@@ -27,14 +38,31 @@ class AnalyzeRequest(BaseModel):
 
 
 @router.post("/analyze")
-async def analyze_repository(request: AnalyzeRequest):
+async def analyze_repository(
+    request: AnalyzeRequest,
+    http_request: Request,
+    user=Depends(get_current_user),
+):
+
+    user_id = user["id"]
+    github_token = None
+    encrypted = runtime.store.get_encrypted_token(user_id)
+    if encrypted:
+        try:
+            github_token = runtime.cipher.decrypt(encrypted)
+        except CipherError:
+            logger.warning("Could not decrypt stored GitHub token for user %s", user_id)
+            github_token = None  # fall back to public access
 
     try:
         # -----------------------------------
         # 1. Extract owner and repository name
         # -----------------------------------
 
-        owner, repo = parse_github_repo_url(request.repo_url)
+        try:
+            owner, repo = parse_github_repo_url(request.repo_url)
+        except ValueError as e:
+            raise AnalyzeInputError(str(e))
 
         repository_name = f"{owner}/{repo}"
 
@@ -43,14 +71,14 @@ async def analyze_repository(request: AnalyzeRequest):
         # 2. Get repository information
         # -----------------------------------
 
-        repository = await get_repository(owner, repo)
+        repository = await get_repository(owner, repo, github_token)
 
 
         # -----------------------------------
         # 3. Get repository file tree
         # -----------------------------------
 
-        tree = await get_repository_tree(owner, repo)
+        tree = await get_repository_tree(owner, repo, github_token)
 
 
         # -----------------------------------
@@ -77,7 +105,8 @@ async def analyze_repository(request: AnalyzeRequest):
                 content = await get_file_content(
                     owner,
                     repo,
-                    path
+                    path,
+                    github_token,
                 )
 
                 chunks = chunk_code(
@@ -99,7 +128,7 @@ async def analyze_repository(request: AnalyzeRequest):
         # -----------------------------------
 
         if not source_chunks:
-            raise ValueError(
+            raise AnalyzeInputError(
                 "No analyzable source code found"
             )
 
@@ -115,7 +144,7 @@ async def analyze_repository(request: AnalyzeRequest):
 
         embeddings = create_embeddings(texts)
 
-        delete_repository_chunks(repository_name)
+        delete_repository_chunks(user_id, repository_name)
 
 
         # -----------------------------------
@@ -123,9 +152,17 @@ async def analyze_repository(request: AnalyzeRequest):
         # -----------------------------------
 
         store_chunks(
+            user_id=user_id,
             repository=repository_name,
             chunks=source_chunks,
             embeddings=embeddings,
+        )
+
+        runtime.store.record_audit(
+            "analyze",
+            user_id=user_id,
+            repository=repository_name,
+            ip=client_ip(http_request),
         )
 
         # -----------------------------------
@@ -144,9 +181,13 @@ async def analyze_repository(request: AnalyzeRequest):
         }
 
 
-    except Exception as e:
+    except AnalyzeInputError as e:
+        # Our own validation messages (bad URL, nothing to analyze)
+        raise HTTPException(status_code=400, detail=str(e))
 
+    except Exception:
+        logger.exception("Repository analysis failed")
         raise HTTPException(
-            status_code=400,
-            detail=str(e),
+            status_code=502,
+            detail="Repository analysis failed. Check the repository URL and try again.",
         )

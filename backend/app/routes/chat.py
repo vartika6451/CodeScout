@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from app.agents.graph import code_scout_graph
+from app.auth.deps import get_current_user, require_repository
 
 
 router = APIRouter()
@@ -13,11 +14,17 @@ class ChatRequest(BaseModel):
 
 
 @router.post("/chat")
-async def chat(request: ChatRequest):
+async def chat(
+    request: ChatRequest,
+    http_request: Request,
+    user=Depends(get_current_user),
+):
+    require_repository(user, request.repository, http_request)
 
     try:
         initial_state = {
             "repository": request.repository,
+            "user_id": user["id"],
             "question": request.question,
         }
 

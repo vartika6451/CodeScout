@@ -10,6 +10,7 @@ psycopg[binary]
 google-genai
 langgraph
 langchain-text-splitters
+cryptography
 
 # Tests
 pytest

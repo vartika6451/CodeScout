@@ -10,6 +10,7 @@ import {
   filterFindings,
   sortFindings,
 } from "../lib/securityFindings";
+import { apiFetch } from "../api";
 
 interface SecurityFindingsProps {
   apiBaseUrl: string;
@@ -35,7 +36,7 @@ export default function SecurityFindings({ apiBaseUrl, selectedRepo }: SecurityF
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${apiBaseUrl}/security/${selectedRepo}`, { cache: "no-store" });
+      const res = await apiFetch(`${apiBaseUrl}/security/${selectedRepo}`, { cache: "no-store" });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || `Request failed (${res.status})`);

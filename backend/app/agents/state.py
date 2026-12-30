@@ -7,6 +7,7 @@ class CodeScoutState(TypedDict, total=False):
     # Input specifications
     question: str
     repository: str
+    user_id: int
 
     # Legacy & RAG pipeline state
     retrieved_chunks: List[Dict[str, Any]]

@@ -159,6 +159,12 @@ CREATE TABLE IF NOT EXISTS code_chunks (
 CREATE INDEX IF NOT EXISTS idx_code_chunks_repo ON code_chunks(repository);
 ```
 
+Then apply the auth migration, which adds users, sessions and `code_chunks.user_id`:
+
+```bash
+psql "$DATABASE_URL" -f backend/db/migrations/001_auth_tenancy.sql
+```
+
 ---
 
 ## 🚀 Getting Started
@@ -178,6 +184,10 @@ Starts PostgreSQL with pgvector (schema included) and the API:
 cp backend/.env.example backend/.env   # fill in GEMINI_API_KEY and GITHUB_TOKEN
 docker compose up --build
 ```
+
+The API requires a signed-in user. Either fill in the GitHub OAuth values and `TOKEN_ENCRYPTION_KEY` in `backend/.env`, or for local development only set `APP_ENV=development` and `AUTH_DISABLED=true`.
+
+A database volume created before auth was added does not re-run the init scripts: apply `backend/db/migrations/001_auth_tenancy.sql` by hand (see `backend/db/migrations/README.md`).
 
 Then run the frontend as in step 2. To run without Docker, follow steps 1 and 2 below.
 
@@ -227,6 +237,11 @@ Then run the frontend as in step 2. To run without Docker, follow steps 1 and 2 
    npm run dev -- -p 3000
    ```
    Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+   Sign in with GitHub from the UI. Session cookies are same-site only if the
+   frontend and API share a host, so use `localhost` for both
+   (`http://localhost:3000` and `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`)
+   and do not mix `localhost` with `127.0.0.1`.
 
 ---
 

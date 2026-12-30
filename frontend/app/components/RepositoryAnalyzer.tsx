@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { GithubIcon } from "./Icons";
 import { AnalyzeResult, Repository } from "../types";
+import { apiFetch } from "../api";
 
 interface RepositoryAnalyzerProps {
   apiBaseUrl: string;
@@ -62,7 +63,7 @@ export default function RepositoryAnalyzer({
     }, 4500);
 
     try {
-      const response = await fetch(`${apiBaseUrl}/analyze`, {
+      const response = await apiFetch(`${apiBaseUrl}/analyze`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ repo_url: repoUrl.trim() }),
@@ -99,7 +100,7 @@ export default function RepositoryAnalyzer({
 
     setDeletingRepo(repoString);
     try {
-      const res = await fetch(`${apiBaseUrl}/repositories/${owner}/${repo}`, {
+      const res = await apiFetch(`${apiBaseUrl}/repositories/${owner}/${repo}`, {
         method: "DELETE",
       });
       if (res.ok) {

@@ -6,8 +6,14 @@ from app.routes import analyze
 from app.routes import chat
 from app.routes import repositories
 from app.routes import investigate
-from app.security import get_allowed_origins
 from app.routes import security
+from app.routes import auth
+from app.auth.config import load_config
+from app.auth.redaction import install_log_redaction
+
+install_log_redaction()
+# Fails startup if AUTH_DISABLED is set outside APP_ENV=development.
+auth_config = load_config()
 
 
 app = FastAPI(
@@ -17,15 +23,17 @@ app = FastAPI(
 )
 
 # Enable CORS for the frontend. Origins come from CORS_ALLOWED_ORIGINS (see .env.example).
+# X-Requested-With is the CSRF header: the preflight must allow it.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=get_allowed_origins(),
+    allow_origins=list(auth_config.allowed_origins),
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
 )
 
 app.include_router(health.router)
+app.include_router(auth.router)
 app.include_router(analyze.router)
 app.include_router(chat.router)
 app.include_router(repositories.router)

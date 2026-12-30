@@ -2,7 +2,7 @@
 # Run the frontend separately from frontend/ with npm.
 #
 # Setup:
-#   cp backend/.env.example backend/.env    (then fill in GEMINI_API_KEY / GITHUB_TOKEN)
+#   cp backend/.env.example backend/.env    (then fill in GEMINI_API_KEY / GITHUB_TOKEN and the Auth block)
 #   docker compose up --build
 services:
   db:
@@ -15,7 +15,9 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      # Run in filename order, on an empty volume only. The migration needs code_chunks.
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+      - ./backend/db/migrations/001_auth_tenancy.sql:/docker-entrypoint-initdb.d/002-auth-tenancy.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U codescout -d codescout"]
       interval: 5s
