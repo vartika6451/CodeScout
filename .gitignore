@@ -5,7 +5,8 @@ venv/
 env/
 ENV/
 bin/
-lib/
+/lib/
+backend/lib/
 include/
 
 # Python cache & compiled files

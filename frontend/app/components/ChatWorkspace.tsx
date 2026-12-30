@@ -15,10 +15,14 @@ import {
   AlertCircle,
   ExternalLink,
   Percent,
+  Copy,
+  Check,
+  Download,
 } from "lucide-react";
 import { ChatMessage, SourceCitation, Repository } from "../types";
 import MarkdownView from "./MarkdownView";
 import CitationViewer from "./CitationViewer";
+import { chatToMarkdown, loadChat, saveChat } from "../lib/chatStorage";
 
 interface ChatWorkspaceProps {
   apiBaseUrl: string;
@@ -43,6 +47,11 @@ export default function ChatWorkspace({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const hasTriggeredInitial = useRef(false);
+  // Which repository the messages in state belong to. Prevents saving one repo's
+  // thread under another repo's key while switching.
+  const [loadedRepo, setLoadedRepo] = useState<string>("");
+  const selectedRepoRef = useRef(selectedRepo);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const sampleQuestions = [
     "Where is authentication and route protection implemented?",
@@ -52,6 +61,22 @@ export default function ChatWorkspace({
   ];
 
   const currentRepoObj = repositories.find((r) => r.repository === selectedRepo);
+
+  // Load the saved conversation whenever the repository changes
+  useEffect(() => {
+    selectedRepoRef.current = selectedRepo;
+    setMessages(loadChat(selectedRepo));
+    setLoadedRepo(selectedRepo);
+    setIsLoading(false);
+    setInput("");
+  }, [selectedRepo]);
+
+  // Persist the conversation (only once it belongs to the selected repo)
+  useEffect(() => {
+    if (loadedRepo && loadedRepo === selectedRepo) {
+      saveChat(selectedRepo, messages);
+    }
+  }, [messages, loadedRepo, selectedRepo]);
 
   useEffect(() => {
     if (initialQuery && !hasTriggeredInitial.current && selectedRepo) {
@@ -80,6 +105,7 @@ export default function ChatWorkspace({
     if (!textToSend.trim() || isLoading) return;
 
     if (!selectedRepo) return;
+    const repoAtSend = selectedRepo;
 
     const userMessage: ChatMessage = {
       id: Date.now().toString(),
@@ -111,6 +137,9 @@ export default function ChatWorkspace({
 
       const data = await response.json();
 
+      // The user switched repositories while waiting: drop the stale answer
+      if (selectedRepoRef.current !== repoAtSend) return;
+
       const assistantMessage: ChatMessage = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
@@ -122,18 +151,53 @@ export default function ChatWorkspace({
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      if (selectedRepoRef.current !== repoAtSend) return;
+      const message = err instanceof Error ? err.message : "";
       const errorMessage: ChatMessage = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: `Error: ${err.message || "Failed to retrieve an answer from the agent."}`,
+        content: `Error: ${message || "Failed to retrieve an answer from the agent."}`,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         isError: true,
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
-      setIsLoading(false);
+      if (selectedRepoRef.current === repoAtSend) setIsLoading(false);
     }
+  };
+
+  const handleCopy = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 2000);
+    } catch {
+      // Clipboard unavailable (e.g. insecure context)
+    }
+  };
+
+  const handleRetry = (errorMsgId: string) => {
+    const idx = messages.findIndex((m) => m.id === errorMsgId);
+    const question = messages
+      .slice(0, idx)
+      .reverse()
+      .find((m) => m.role === "user");
+    if (!question) return;
+    // Remove the failed attempt (error + the question) and ask again
+    setMessages((prev) => prev.filter((m) => m.id !== errorMsgId && m.id !== question.id));
+    handleSend(question.content);
+  };
+
+  const handleExport = () => {
+    const md = chatToMarkdown(selectedRepo, messages);
+    const blob = new Blob([md], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `codescout-${selectedRepo.replace("/", "-")}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -173,6 +237,16 @@ export default function ChatWorkspace({
         </div>
 
         <div className="flex items-center gap-2">
+          {messages.length > 0 && (
+            <button
+              onClick={handleExport}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
+              title="Download conversation as Markdown"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Export</span>
+            </button>
+          )}
           {messages.length > 0 && (
             <button
               onClick={handleClearChat}
@@ -304,9 +378,41 @@ export default function ChatWorkspace({
                   </div>
                 )}
 
-                {/* Timestamp */}
-                <div className="mt-2 text-[10px] text-slate-400 text-right">
-                  {msg.timestamp}
+                {/* Actions + timestamp */}
+                <div className="mt-2 flex items-center justify-between gap-3 text-[10px] text-slate-400">
+                  <div className="flex items-center gap-1">
+                    {msg.role === "assistant" && !msg.isError && (
+                      <button
+                        onClick={() => handleCopy(msg.id, msg.content)}
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-slate-800 hover:text-slate-200 transition-colors cursor-pointer"
+                        title="Copy answer"
+                      >
+                        {copiedId === msg.id ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-400" />
+                            <span className="text-emerald-400">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                    {msg.isError && (
+                      <button
+                        onClick={() => handleRetry(msg.id)}
+                        disabled={isLoading}
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-rose-900/40 text-rose-300 transition-colors cursor-pointer disabled:opacity-50"
+                        title="Ask again"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Retry</span>
+                      </button>
+                    )}
+                  </div>
+                  <span>{msg.timestamp}</span>
                 </div>
               </div>
 
