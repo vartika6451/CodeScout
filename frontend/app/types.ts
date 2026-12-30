@@ -35,4 +35,4 @@ export interface ChatMessage {
   isError?: boolean;
 }
 
-export type AppTab = "showcase" | "chat" | "investigate" | "analyzer";
+export type AppTab = "showcase" | "chat" | "investigate" | "analyzer" | "security";
